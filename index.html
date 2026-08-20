@@ -1,0 +1,347 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>ProductMarket</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/ethers/6.13.2/ethers.umd.min.js"></script>
+<style>
+  :root {
+    --bg: #0f1117;
+    --panel: #171a23;
+    --border: #2a2f3d;
+    --text: #e7e9ee;
+    --muted: #9aa1b1;
+    --accent: #6c8cff;
+    --accent-hover: #839cff;
+    --danger: #ff6b6b;
+    --radius: 10px;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    padding: 32px 20px 80px;
+  }
+  .wrap { max-width: 980px; margin: 0 auto; }
+  h1 { font-size: 22px; margin-bottom: 4px; }
+  .sub { color: var(--muted); margin-bottom: 24px; font-size: 14px; }
+
+  .topbar {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    flex-wrap: wrap;
+    margin-bottom: 24px;
+  }
+  .account {
+    font-size: 13px;
+    color: var(--muted);
+    background: var(--panel);
+    border: 1px solid var(--border);
+    padding: 8px 12px;
+    border-radius: var(--radius);
+  }
+  button {
+    background: var(--accent);
+    color: #0b0d13;
+    border: none;
+    padding: 10px 16px;
+    border-radius: var(--radius);
+    font-weight: 600;
+    cursor: pointer;
+    font-size: 14px;
+  }
+  button:hover { background: var(--accent-hover); }
+  button:disabled { opacity: 0.5; cursor: not-allowed; }
+  button.secondary {
+    background: transparent;
+    color: var(--text);
+    border: 1px solid var(--border);
+  }
+
+  .panel {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 20px;
+    margin-bottom: 24px;
+  }
+  .panel h2 { margin: 0 0 14px; font-size: 16px; }
+
+  .field { margin-bottom: 14px; }
+  .field label {
+    display: block;
+    font-size: 12px;
+    color: var(--muted);
+    margin-bottom: 6px;
+  }
+  .field input, .field textarea {
+    width: 100%;
+    background: #0f1117;
+    border: 1px solid var(--border);
+    color: var(--text);
+    padding: 10px 12px;
+    border-radius: 8px;
+    font-size: 14px;
+    font-family: inherit;
+  }
+  .field textarea { resize: vertical; min-height: 60px; }
+  .row-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+
+  .status { font-size: 13px; margin-top: 10px; min-height: 18px; }
+  .status.ok { color: #6cff9c; }
+  .status.err { color: var(--danger); }
+  .status.pending { color: var(--muted); }
+
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th, td {
+    text-align: left;
+    padding: 10px 12px;
+    border-bottom: 1px solid var(--border);
+    vertical-align: middle;
+  }
+  th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; }
+  td.desc { color: var(--muted); max-width: 260px; }
+  td.addr { font-family: monospace; font-size: 12px; }
+  img.thumb {
+    width: 56px; height: 56px; object-fit: cover;
+    border-radius: 6px; border: 1px solid var(--border);
+    display: block;
+  }
+  .empty { color: var(--muted); text-align: center; padding: 30px 0; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>ProductMarket</h1>
+  <div class="sub">Продукти зберігаються у смартконтракті. Дані читаються напряму з блокчейну.</div>
+
+  <div class="topbar">
+    <div id="accountBox" class="account">Гаманець не підключено</div>
+    <div>
+      <button id="connectBtn">Підключити гаманець</button>
+      <button id="refreshBtn" class="secondary" disabled>Оновити список</button>
+    </div>
+  </div>
+
+  <div class="panel">
+    <h2>Створити продукт</h2>
+    <div class="field">
+      <label for="pName">Назва продукту</label>
+      <input id="pName" type="text" placeholder="Наприклад: Механічна клавіатура" />
+    </div>
+    <div class="field">
+      <label for="pDesc">Опис</label>
+      <textarea id="pDesc" placeholder="Короткий опис продукту"></textarea>
+    </div>
+    <div class="row-2">
+      <div class="field">
+        <label for="pPrice">Ціна (у ETH)</label>
+        <input id="pPrice" type="number" min="0" step="0.0001" placeholder="0.05" />
+      </div>
+      <div class="field">
+        <label for="pImage">URL картинки</label>
+        <input id="pImage" type="text" placeholder="https://..." />
+      </div>
+    </div>
+    <button id="createBtn" disabled>Створити продукт</button>
+    <div id="createStatus" class="status"></div>
+  </div>
+
+  <div class="panel">
+    <h2>Список продуктів</h2>
+    <div id="tableHost">
+      <div class="empty">Підключіть гаманець, щоб завантажити продукти.</div>
+    </div>
+  </div>
+</div>
+
+<script>
+  // ==== НАЛАШТУВАННЯ: підставте свої значення після деплою контракту ====
+  const CONTRACT_ADDRESS = "0xYOUR_DEPLOYED_CONTRACT_ADDRESS";
+  const CONTRACT_ABI = [
+    {"inputs":[],"name":"EmptyName","type":"error"},
+    {"inputs":[],"name":"ZeroPrice","type":"error"},
+    {"anonymous":false,"inputs":[
+      {"indexed":true,"internalType":"uint256","name":"id","type":"uint256"},
+      {"indexed":true,"internalType":"address","name":"creator","type":"address"},
+      {"indexed":false,"internalType":"string","name":"name","type":"string"},
+      {"indexed":false,"internalType":"uint256","name":"price","type":"uint256"},
+      {"indexed":false,"internalType":"uint256","name":"createdAt","type":"uint256"},
+      {"indexed":false,"internalType":"string","name":"imageUrl","type":"string"}
+    ],"name":"ProductCreated","type":"event"},
+    {"inputs":[
+      {"internalType":"string","name":"_name","type":"string"},
+      {"internalType":"string","name":"_description","type":"string"},
+      {"internalType":"uint256","name":"_price","type":"uint256"},
+      {"internalType":"string","name":"_imageUrl","type":"string"}
+    ],"name":"createProduct","outputs":[{"internalType":"uint256","name":"id","type":"uint256"}],"stateMutability":"nonpayable","type":"function"},
+    {"inputs":[],"name":"getAllProducts","outputs":[{"components":[
+      {"internalType":"string","name":"name","type":"string"},
+      {"internalType":"string","name":"description","type":"string"},
+      {"internalType":"uint256","name":"price","type":"uint256"},
+      {"internalType":"address","name":"creator","type":"address"},
+      {"internalType":"uint256","name":"createdAt","type":"uint256"},
+      {"internalType":"string","name":"imageUrl","type":"string"}
+    ],"internalType":"struct ProductMarket.Product[]","name":"","type":"tuple[]"}],"stateMutability":"view","type":"function"},
+    {"inputs":[{"internalType":"uint256","name":"_id","type":"uint256"}],"name":"getProduct","outputs":[{"components":[
+      {"internalType":"string","name":"name","type":"string"},
+      {"internalType":"string","name":"description","type":"string"},
+      {"internalType":"uint256","name":"price","type":"uint256"},
+      {"internalType":"address","name":"creator","type":"address"},
+      {"internalType":"uint256","name":"createdAt","type":"uint256"},
+      {"internalType":"string","name":"imageUrl","type":"string"}
+    ],"internalType":"struct ProductMarket.Product","name":"","type":"tuple"}],"stateMutability":"view","type":"function"},
+    {"inputs":[
+      {"internalType":"uint256","name":"offset","type":"uint256"},
+      {"internalType":"uint256","name":"limit","type":"uint256"}
+    ],"name":"getProductsRange","outputs":[{"components":[
+      {"internalType":"string","name":"name","type":"string"},
+      {"internalType":"string","name":"description","type":"string"},
+      {"internalType":"uint256","name":"price","type":"uint256"},
+      {"internalType":"address","name":"creator","type":"address"},
+      {"internalType":"uint256","name":"createdAt","type":"uint256"},
+      {"internalType":"string","name":"imageUrl","type":"string"}
+    ],"internalType":"struct ProductMarket.Product[]","name":"page","type":"tuple[]"}],"stateMutability":"view","type":"function"},
+    {"inputs":[],"name":"productsCount","outputs":[{"internalType":"uint256","name":"","type":"uint256"}],"stateMutability":"view","type":"function"}
+  ];
+  // ========================================================================
+
+  let provider, signer, contract, account;
+
+  const connectBtn = document.getElementById("connectBtn");
+  const refreshBtn = document.getElementById("refreshBtn");
+  const createBtn = document.getElementById("createBtn");
+  const accountBox = document.getElementById("accountBox");
+  const createStatus = document.getElementById("createStatus");
+  const tableHost = document.getElementById("tableHost");
+
+  function setStatus(el, text, kind) {
+    el.textContent = text;
+    el.className = "status" + (kind ? " " + kind : "");
+  }
+
+  function short(addr) {
+    return addr.slice(0, 6) + "…" + addr.slice(-4);
+  }
+
+  async function connectWallet() {
+    if (!window.ethereum) {
+      setStatus(createStatus, "Не знайдено гаманець (MetaMask). Встановіть розширення.", "err");
+      return;
+    }
+    try {
+      provider = new ethers.BrowserProvider(window.ethereum);
+      await provider.send("eth_requestAccounts", []);
+      signer = await provider.getSigner();
+      account = await signer.getAddress();
+      contract = new ethers.Contract(CONTRACT_ADDRESS, CONTRACT_ABI, signer);
+
+      accountBox.textContent = "Підключено: " + short(account);
+      createBtn.disabled = false;
+      refreshBtn.disabled = false;
+
+      await loadProducts();
+    } catch (err) {
+      console.error(err);
+      setStatus(createStatus, "Не вдалося підключити гаманець: " + (err.message || err), "err");
+    }
+  }
+
+  async function createProduct() {
+    const name = document.getElementById("pName").value.trim();
+    const description = document.getElementById("pDesc").value.trim();
+    const priceStr = document.getElementById("pPrice").value.trim();
+    const imageUrl = document.getElementById("pImage").value.trim();
+
+    if (!name) return setStatus(createStatus, "Вкажіть назву продукту.", "err");
+    if (!priceStr || Number(priceStr) <= 0) return setStatus(createStatus, "Вкажіть ціну більшу за 0.", "err");
+
+    try {
+      createBtn.disabled = true;
+      setStatus(createStatus, "Надсилання транзакції…", "pending");
+
+      const priceWei = ethers.parseEther(priceStr);
+      const tx = await contract.createProduct(name, description, priceWei, imageUrl);
+      setStatus(createStatus, "Очікування підтвердження транзакції…", "pending");
+      await tx.wait();
+
+      setStatus(createStatus, "Продукт успішно створено!", "ok");
+      document.getElementById("pName").value = "";
+      document.getElementById("pDesc").value = "";
+      document.getElementById("pPrice").value = "";
+      document.getElementById("pImage").value = "";
+
+      await loadProducts();
+    } catch (err) {
+      console.error(err);
+      setStatus(createStatus, "Помилка: " + (err.shortMessage || err.message || err), "err");
+    } finally {
+      createBtn.disabled = false;
+    }
+  }
+
+  async function loadProducts() {
+    if (!contract) return;
+    tableHost.innerHTML = '<div class="empty">Завантаження…</div>';
+    try {
+      const products = await contract.getAllProducts();
+
+      if (products.length === 0) {
+        tableHost.innerHTML = '<div class="empty">Продуктів ще немає. Створіть перший!</div>';
+        return;
+      }
+
+      const rows = products.map((p) => {
+        const date = new Date(Number(p.createdAt) * 1000).toLocaleString("uk-UA");
+        const priceEth = ethers.formatEther(p.price);
+        const img = p.imageUrl
+          ? `<img class="thumb" src="${escapeHtml(p.imageUrl)}" alt="${escapeHtml(p.name)}" onerror="this.style.visibility='hidden'"/>`
+          : "—";
+        return `
+          <tr>
+            <td>${escapeHtml(p.name)}</td>
+            <td class="desc">${escapeHtml(p.description)}</td>
+            <td>${priceEth} ETH</td>
+            <td class="addr">${short(p.creator)}</td>
+            <td>${date}</td>
+            <td>${img}</td>
+          </tr>`;
+      }).join("");
+
+      tableHost.innerHTML = `
+        <table>
+          <thead>
+            <tr>
+              <th>Назва</th>
+              <th>Опис</th>
+              <th>Ціна</th>
+              <th>Адреса акаунта</th>
+              <th>Дата створення</th>
+              <th>Картинка</th>
+            </tr>
+          </thead>
+          <tbody>${rows}</tbody>
+        </table>`;
+    } catch (err) {
+      console.error(err);
+      tableHost.innerHTML = `<div class="empty">Помилка завантаження: ${escapeHtml(err.message || String(err))}</div>`;
+    }
+  }
+
+  function escapeHtml(str) {
+    const div = document.createElement("div");
+    div.textContent = str ?? "";
+    return div.innerHTML;
+  }
+
+  connectBtn.addEventListener("click", connectWallet);
+  refreshBtn.addEventListener("click", loadProducts);
+  createBtn.addEventListener("click", createProduct);
+</script>
+</body>
+</html>
